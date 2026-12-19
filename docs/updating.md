@@ -34,14 +34,16 @@ The command depends on how the CLI was installed:
 | `cargo install` (1.x source builds) | `cargo` | `cargo uninstall olef`, then the installer |
 | Something else | `unknown` | all three options |
 
-The installer one-liners always install the latest release:
+The installer commands below install the latest release.
 
 ```bash
 # olef
 curl --proto '=https' --tlsv1.2 -LsSf https://github.com/olef-dev/olef/releases/latest/download/olef-installer.sh | sh
 
 # ocloud
-curl --proto '=https' --tlsv1.2 -LsSf https://github.com/olef-dev/ocloud/releases/latest/download/ocloud-installer.sh | sh
+gh release download --repo olef-dev/ocloud --pattern ocloud-installer.sh &&
+gh release verify-asset --repo olef-dev/ocloud ./ocloud-installer.sh &&
+sh ./ocloud-installer.sh
 ```
 
 ```powershell
@@ -49,7 +51,11 @@ curl --proto '=https' --tlsv1.2 -LsSf https://github.com/olef-dev/ocloud/release
 powershell -ExecutionPolicy Bypass -c "irm https://github.com/olef-dev/olef/releases/latest/download/olef-installer.ps1 | iex"
 
 # ocloud
-powershell -ExecutionPolicy Bypass -c "irm https://github.com/olef-dev/ocloud/releases/latest/download/ocloud-installer.ps1 | iex"
+gh release download --repo olef-dev/ocloud --pattern ocloud-installer.ps1
+if ($LASTEXITCODE -ne 0) { throw "Download failed" }
+gh release verify-asset --repo olef-dev/ocloud ./ocloud-installer.ps1
+if ($LASTEXITCODE -ne 0) { throw "Installer verification failed" }
+& ./ocloud-installer.ps1
 ```
 
 Pass `--version vX.Y.Z` (shell) or `-Version vX.Y.Z` (PowerShell) to the

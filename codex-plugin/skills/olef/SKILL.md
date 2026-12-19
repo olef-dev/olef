@@ -55,7 +55,8 @@ Android's single `UiAutomation` slot, so `uiautomator dump`, `android layout`
 and Espresso fail while connected: wrap them in `olef test -- <command>`,
 or `disconnect` first. `doctor --json` diagnoses the host-device pipe.
 `config init --project` and `config validate --json` manage project config.
-No Android SDK or adb? Ask: local setup, or Olef Cloud (`ocloud`).
+For Olef 4 managed emulators follow the `ocloud` skill. Always pass its
+ADB serial (`-d "$serial"`); `disconnect` can interrupt other clients.
 A contract with `confirm_with_person`: ask first.
 
 ## Output contract
@@ -125,5 +126,5 @@ Core groups below. For an unfamiliar command run `olef <group> <sub> --help`; `c
 - **`net`** — Network MITM proxy: enable, inspect, intercept, and modify HTTP(S) traffic
 - **`ui`** — Live UI automation: dump, find, tap, type, and wait for screen state
 
-Other commands (`olef <command> --help` for details): session, verify, evidence, test, record, licenses, storage, work, perf, web, update, init, commands, usage, feedback, skill, mcp, pane, emulator, debug, runtime, appops, profile, files, fault, layout.
+Other commands (`olef <command> --help` for details): session, verify, evidence, test, record, licenses, storage, work, perf, web, update, init, commands, review, usage, feedback, skill, mcp, pane, emulator, debug, runtime, appops, profile, files, fault, layout.
 

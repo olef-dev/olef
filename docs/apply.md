@@ -20,18 +20,57 @@ Each apply compares the new build with what the device runs and picks one
 
 | `action` | What happens | App state |
 | --- | --- | --- |
-| `hot` | The changed classes are redefined in the running process and the affected composables recompose. On API 30+ new methods, fields and classes apply in place too. | kept |
+| `hot` | The changed classes are redefined in the running process and the affected composables recompose. On API 30+ added, removed and reordered composables, functions, lambdas, fields and classes apply in place too. | kept |
 | `restart_activity` | The classes are redefined, then the current activity is recreated (with `--fresh-viewmodels`, its ViewModels too) so code that already ran runs again. | kept outside the activity |
 | `reinstall` | A normal build, install and launch. | lost |
 | `none` | Nothing changed since the last apply. | kept |
 
 It reinstalls when in-place apply can't carry the change: the first apply on
 a device (there is no baseline yet), after a clean build, when the app was
-installed by something else since, when a non-code file changed (resources,
-assets, the manifest, native code, Gradle files), when a class was removed or
-its hierarchy changed, or when the runtime can't attach (the app is not
-debuggable, or the device is too old). `--at-least` raises the level when a
-value is cached somewhere the analysis can't see.
+installed by something else since, when a resource was added, removed or
+renamed, when another non-code file changed (assets, `res/raw`, the manifest,
+native code, Gradle files), when a class's hierarchy changed or a removed
+method overrode a supertype's, or when the runtime can't attach (the app is
+not debuggable, or the device is too old). `--at-least` raises the level when
+a value is cached somewhere the analysis can't see.
+
+On API 30+ (and with JDK 17+ for the build):
+
+- Removed methods and fields stay in the running class until the app
+  restarts; the new code no longer uses them.
+- A changed top-level property or other static initializer runs again in
+  place, and the screen recomposes.
+- An edit that leaves a composable's remembered values in the same order
+  (new text, colours, modifiers, arguments) recomposes it in place and keeps
+  what it remembers. Adding, removing or moving a `remember`, or changing what
+  it starts with, rebuilds that composable and resets its state.
+
+## Resources
+
+On Android 11+ (API 30), edits to existing resources apply without a
+reinstall when no resource was added, removed or renamed. Olef links the
+module's resources and loads them over the app's:
+
+- A changed value (string, colour, dimension) recomposes the screen, with
+  state kept.
+- A changed drawable or layout recreates the activity.
+
+View-based screens read values when they inflate, so they show a new value
+after `--at-least restart-activity`. On older devices any resource change
+reinstalls.
+
+## Previews
+
+```bash
+olef app preview --list                # the module's @Preview functions
+olef app preview GreetingPreview       # show one on the device
+```
+
+`app preview` shows a `@Preview` full screen inside the running app, through
+Compose's `PreviewActivity` (the build needs `ui-tooling`, which debug builds
+usually include). Name it by function name, `File.Name` or fully qualified
+name. An `app apply` while it shows updates it in place. A preview added
+since the app was built needs an `app apply` first.
 
 In-place apply goes through the Olef runtime, so the app must be debuggable.
 
@@ -57,8 +96,7 @@ $ olef app apply
   `["on_first_use"]`.
 - `state_kept` is false for a reinstall, and for an in-place change that
   rebuilt a composable holding remembered state; `state_reset` names those
-  composables. Editing a lambda inside a composable rebuilds that composable,
-  so what it remembers resets too.
+  composables (see above for which edits keep state).
 - `on_screen: false` means the changed composables aren't showing; navigate
   to them to see the change.
 - `notes` explains anything else worth knowing, such as a value computed

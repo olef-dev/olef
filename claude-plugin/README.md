@@ -71,7 +71,8 @@ setting is Olef's own, so it applies in Claude Code and Codex alike.
 - **`build`** (or `olef app apply` through Bash). Applies code changes
   the cheapest correct way: in place
   (redefine + recompose, keeping app state), by restarting the activity, or
-  by reinstalling. On API 30+, new methods and classes apply in place too.
+  by reinstalling. On API 30+, added, removed and reordered functions and
+  classes, and edits to existing resource values, apply in place too.
   The result says:
   - what it did and why, and when the change takes effect;
   - whether the app crashed or a composable threw;
@@ -192,12 +193,17 @@ The plugin ships these skills:
   skill `olef skill claude-code` writes, generated from the CLI.
 - **`android-device`** (`olef:android-device`): the device, the viewer,
   build and screenshots.
-- **`ocloud`** (`olef:ocloud`): Olef Cloud through the `ocloud` CLI: create
-  cloud agents, chat with them in threads, schedule tasks, subscribe agents
-  to events, install skills on them, check them out locally, and watch your
-  Olef inbox. It needs `ocloud` (`brew install olef-dev/tap/ocloud`) and an
-  Olef Cloud sign-in (`ocloud login`); the SessionStart hook tells Claude
-  when `ocloud` is installed but not signed in.
+- **`ocloud`** (`olef:ocloud`): Olef Cloud through the `ocloud` CLI and the
+  `olef-mcp` MCP server (`olef-cloud`): manage cloud workspaces (`link`,
+  `run`, `ssh`, `forward`, `preview`, `desktop`, `network`, `host`),
+  dedicated agents and workspace conversations, managed Android emulators,
+  your approval inbox (`Deferred` gates), primitives (`Scope`, `SharedFlow`,
+  `Lease`, `Artifact`, `Secret`), and declarative Blueprints (`olef.toml`).
+  Installing `ocloud` (`brew install olef-dev/tap/ocloud`,
+  `scoop install ocloud`, or the `ocloud` installer) installs both `ocloud`
+  and `olef-mcp`; sign in with `ocloud login`. The SessionStart hook tells
+  Claude when `ocloud` is installed without a saved sign-in or if `olef-mcp`
+  is missing.
 - **`olef-qa-playwright`** (`olef:olef-qa-playwright`): test journeys that
   combine Olef Android UI automation with Playwright web flows.
 
@@ -250,8 +256,9 @@ Report problems at
 
 ## What the plugin runs, sends and fetches
 
-- **Runs on your computer:** the `olef` CLI from your PATH (the MCP
-  server is `olef mcp`, started by `bin/olef-mcp`), `adb` and
+- **Runs on your computer:** the `olef` CLI from your PATH (the device MCP
+  server is `olef mcp`, started by `bin/olef-mcp`, and the `olef-cloud`
+  MCP server is `olef-mcp --stdio` when `ocloud` is installed), `adb` and
   the Android Emulator, and your project's Gradle build when Claude builds
   the app. Builds run your project's build scripts, as they would in a
   terminal.

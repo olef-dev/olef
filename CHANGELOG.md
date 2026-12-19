@@ -4,6 +4,15 @@ Release notes for Olef. Every release, with its binaries, is on the
 [Releases page](https://github.com/olef-dev/olef/releases).
 
 
+## v3.19.1
+
+Security hardening, tighter network proxy safeguards, and smoother CLI workflows.
+
+- **Signed releases & fail-closed updates**: `olef update` verifies signed release manifests and attestations before installing.
+- **Safer device & proxy defaults**: the on-device server requires per-session bearer authentication over loopback, the `olef net` MITM proxy isolates leaf certificates and restricts logs to private permissions while blocking internal metadata and active device relay ports, and `olef net stop` cleanly clears Android's `global_http_proxy_host` and port settings when restoring an unset proxy.
+- **Better session & inspection DX**: global session flags propagate across subcommands, `--nested` sessions reject handoff/recover token reuse, `--redact` scrubs persisted artifacts and tightens file permissions, and `olef storage db` falls back cleanly to `no_backup/` app databases.
+- **Bundled cloud MCP server**: Olef Cloud's MCP server (`olef-mcp`) is also included alongside updated Claude Code and Codex agent plugins.
+
 ## v3.18.3
 
 The `olef` plugin now includes Olef Cloud: one plugin for devices and cloud agents.

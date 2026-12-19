@@ -24,8 +24,16 @@
       }
     },
     "olef-cloud": {
-      "type": "http",
-      "url": "https://mcp.olef.dev/mcp",
+      "command": "olef-mcp",
+      "args": [
+        "--stdio"
+      ],
+      "env_vars": [
+        "PATH",
+        "OLEF_CONTROL_URL",
+        "OLEF_TOKEN",
+        "OLEF_ORG"
+      ],
       "startup_timeout_sec": 30,
       "tool_timeout_sec": 900
     }

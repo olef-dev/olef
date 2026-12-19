@@ -2,11 +2,9 @@
 # SessionStart: when the olef CLI (or adb) is missing or too old, tell
 # the agent how to install it on this OS and show the user a one-line note;
 # when the CLI's update cache knows a newer release, say so the same way.
-# With no local Android toolchain, Olef Cloud is offered next to the
-# local install, and a project linked to it needs no adb at all. When the
-# ocloud CLI is installed but not signed in, the agent hears so (for the
-# ocloud skill), without a notice. Silent when everything is in place and
-# current. Never installs, signs in or uploads
+# When the Olef 4 ocloud CLI is installed but has no saved sign-in, the
+# agent hears so (for the ocloud skill), without a notice. Silent when
+# everything is in place and current. Never installs, signs in or uploads
 # anything itself: the agent offers the command and runs it only with the
 # user's approval.
 # Usage: check-cli [claude|codex] (the plugin it runs for; default claude).
@@ -126,6 +124,130 @@ fi
 # A newer release of the CLI on PATH, from the cache the CLI refreshes once a
 # day (update-check.json), at most once a day. Never the network here; off with
 # OLEF_NO_UPDATE_CHECK, like the CLI's own notice.
+sd_json_str() {
+  local file="$1" key="$2"
+  if command -v python3 >/dev/null 2>&1; then
+    python3 -c '
+import json, sys
+try:
+    with open(sys.argv[1], "r", encoding="utf-8") as f:
+        d = json.load(f)
+    if isinstance(d, dict):
+        v = d.get(sys.argv[2])
+        if isinstance(v, str):
+            sys.stdout.write(v)
+except Exception:
+    pass
+' "$file" "$key" 2>/dev/null || true
+  elif command -v jq >/dev/null 2>&1; then
+    jq -rj --arg k "$key" 'if type == "object" and (.[$k] | type) == "string" then .[$k] else empty end' "$file" 2>/dev/null || true
+  fi
+}
+
+sd_json_uint() {
+  local file="$1" key="$2"
+  if command -v python3 >/dev/null 2>&1; then
+    python3 -c '
+import json, sys
+try:
+    with open(sys.argv[1], "r", encoding="utf-8") as f:
+        d = json.load(f)
+    if isinstance(d, dict):
+        v = d.get(sys.argv[2])
+        if isinstance(v, int) and not isinstance(v, bool) and v >= 0:
+            sys.stdout.write(str(v))
+except Exception:
+    pass
+' "$file" "$key" 2>/dev/null || true
+  elif command -v jq >/dev/null 2>&1; then
+    jq -rj --arg k "$key" 'if type == "object" and (.[$k] | type) == "number" and .[$k] >= 0 then (.[$k] | floor | tostring) else empty end' "$file" 2>/dev/null || true
+  fi
+}
+
+sd_stamp_notified_at() {
+  local src="$1" now="$2" dst="$3"
+  if command -v python3 >/dev/null 2>&1; then
+    python3 -c '
+import json, sys
+with open(sys.argv[1], "r", encoding="utf-8") as f:
+    d = json.load(f)
+if not isinstance(d, dict):
+    raise ValueError("expected JSON object")
+d["notified_at"] = int(sys.argv[2])
+with open(sys.argv[3], "w", encoding="utf-8") as f:
+    json.dump(d, f, indent=2)
+    f.write("\n")
+' "$src" "$now" "$dst" 2>/dev/null
+    return $?
+  elif command -v jq >/dev/null 2>&1; then
+    jq --argjson now "$now" 'if type == "object" then .notified_at = $now else error("expected JSON object") end' "$src" >"$dst" 2>/dev/null
+    return $?
+  fi
+  return 1
+}
+
+sd_has_remote_mcp() {
+  local file="$1"
+  if command -v python3 >/dev/null 2>&1; then
+    python3 -c '
+import json, sys
+from urllib.parse import urlparse
+try:
+    with open(sys.argv[1], "r", encoding="utf-8") as f:
+        d = json.load(f)
+    servers = d.get("mcpServers") if isinstance(d, dict) else None
+    if not isinstance(servers, dict):
+        sys.exit(1)
+    for cfg in servers.values():
+        if isinstance(cfg, dict):
+            u = cfg.get("url")
+            if isinstance(u, str) and urlparse(u).hostname in ("mcp.olef.dev", "mcp.shadowdroid.dev"):
+                sys.exit(0)
+except Exception:
+    pass
+sys.exit(1)
+' "$file" 2>/dev/null
+    return $?
+  elif command -v jq >/dev/null 2>&1; then
+    jq -e '
+      type == "object"
+      and (.mcpServers | type) == "object"
+      and ([.mcpServers[] | objects | .url | strings | test("^https?://mcp\\.(olef|shadowdroid)\\.dev(:[0-9]+)?(/|$)")] | any)
+    ' "$file" >/dev/null 2>&1
+    return $?
+  fi
+  return 1
+}
+
+sd_has_olef_cloud_mcp() {
+  local file="$1"
+  if command -v python3 >/dev/null 2>&1; then
+    python3 -c '
+import json, sys
+try:
+    with open(sys.argv[1], "r", encoding="utf-8") as f:
+        d = json.load(f)
+    servers = d.get("mcpServers") if isinstance(d, dict) else None
+    cfg = servers.get("olef-cloud") if isinstance(servers, dict) else None
+    if isinstance(cfg, dict) and cfg.get("command") == "olef-mcp":
+        sys.exit(0)
+except Exception:
+    pass
+sys.exit(1)
+' "$file" 2>/dev/null
+    return $?
+  elif command -v jq >/dev/null 2>&1; then
+    jq -e '
+      type == "object"
+      and (.mcpServers | type) == "object"
+      and (.mcpServers["olef-cloud"] | type) == "object"
+      and .mcpServers["olef-cloud"].command == "olef-mcp"
+    ' "$file" >/dev/null 2>&1
+    return $?
+  fi
+  return 1
+}
+
 update=""
 no_update_check="$(printf '%s' "${OLEF_NO_UPDATE_CHECK:-}" | tr '[:upper:]' '[:lower:]')"
 case "$no_update_check" in
@@ -134,7 +256,7 @@ case "$no_update_check" in
 esac
 update_cache="${OLEF_HOME:-$HOME/.olef}/update-check.json"
 if [ "$cli" = ok ] && [ -n "${version:-}" ] && [ -z "$no_update_check" ] && [ -f "$update_cache" ]; then
-  latest="$(sed -n 's/^ *"latest_version": *"\([^"]*\)".*/\1/p' "$update_cache" | head -n 1)"
+  latest="$(sd_json_str "$update_cache" "latest_version")"
   case "$latest" in
     "" | *[!0-9.]*) latest="" ;;
   esac
@@ -147,7 +269,7 @@ fi
 # set back past it reminds again.
 if [ -n "$update" ]; then
   now="$(date +%s)"
-  notified_at="$(sed -n 's/^ *"notified_at": *\([0-9]*\).*/\1/p' "$update_cache" | head -n 1)"
+  notified_at="$(sd_json_uint "$update_cache" "notified_at")"
   case "$notified_at" in
     "" | *[!0-9]*) notified_at=0 ;;
   esac
@@ -159,7 +281,7 @@ if [ -n "$update" ]; then
   elif [ -n "$now" ]; then
     stamp_tmp="$(mktemp "${update_cache}.XXXXXX" 2>/dev/null || true)"
     if [ -n "$stamp_tmp" ]; then
-      if sed "s/^\( *\"notified_at\": *\)[0-9]*/\1${now}/" "$update_cache" >"$stamp_tmp"; then
+      if sd_stamp_notified_at "$update_cache" "$now" "$stamp_tmp"; then
         mv -f "$stamp_tmp" "$update_cache"
       else
         rm -f "$stamp_tmp"
@@ -172,8 +294,8 @@ fi
 fixed_reports=""
 status_file="${OLEF_HOME:-$HOME/.olef}/feedback-status.json"
 if [ -n "$update" ] && [ -f "$status_file" ]; then
-  status_for="$(sed -n 's/^ *"installed": *"\([^"]*\)".*/\1/p' "$status_file" | head -n 1)"
-  fixed_reports="$(sed -n 's/^ *"fixed_issues": *"\([^"]*\)".*/\1/p' "$status_file" | head -n 1)"
+  status_for="$(sd_json_str "$status_file" "installed")"
+  fixed_reports="$(sd_json_str "$status_file" "fixed_issues")"
   case "$fixed_reports" in
     *[!0-9#,\ ]*) fixed_reports="" ;;
   esac
@@ -198,51 +320,48 @@ if ! command -v adb >/dev/null 2>&1 && ! sd_find_platform_tools; then
   toolchain=missing
 fi
 
-# `ocloud status`, asked once when `ocloud` is installed: linked, signed_in
-# (not linked), available (not signed in) or unsupported (no answer in time).
+# Olef 4 `ocloud`: signed in when OLEF_TOKEN is set or its saved session
+# (ocloud.json in its config folder) holds an unexpired token. Read from the
+# file, never the network.
 have_ocloud=""
-ocloud_state=unknown
+ocloud_signed_in=""
 if command -v ocloud >/dev/null 2>&1; then
   have_ocloud=1
-  ocloud_state=unsupported
-  cloud_out=""
-  cloud_tmp="$(mktemp 2>/dev/null)"
-  if [ -n "$cloud_tmp" ]; then
-    ocloud status --json >"$cloud_tmp" 2>/dev/null </dev/null &
-    cloud_pid=$!
-    # A deadline, not a count of sleeps: each `sleep` is a process, slow to
-    # start on a busy machine.
-    deadline=$((SECONDS + 4))
-    while kill -0 "$cloud_pid" 2>/dev/null && [ "$SECONDS" -lt "$deadline" ]; do
-      sleep 0.1
-    done
-    kill "$cloud_pid" 2>/dev/null
-    wait "$cloud_pid" 2>/dev/null
-    cloud_out="$(tr -d ' \t\r\n' <"$cloud_tmp")"
-    rm -f "$cloud_tmp"
-  fi
-  case "$cloud_out" in
-    *'"linked":true'*) ocloud_state=linked ;;
-    *'"signed_in":true'* | *'"account":{'*) ocloud_state=signed_in ;;
-    *'"cmd":"cloud_status"'* | *'"account":'* | *'"signed_in":'* | *'"code":"cloud_'*) ocloud_state=available ;;
-  esac
-fi
-
-# Olef Cloud as the device option matters only without a local toolchain.
-# Without `ocloud` (or without `olef`), it stays unknown so the cloud option
-# can still be offered.
-cloud=unknown
-if [ "$toolchain" = missing ] && [ "$cli" = ok ]; then
-  if [ -n "$have_ocloud" ]; then
-    cloud="$ocloud_state"
+  if [ -n "${OLEF_TOKEN:-}" ]; then
+    ocloud_signed_in=1
   else
-    cloud=unsupported
+    ocloud_dir=""
+    case "${OLEF_CONFIG_DIR:-}" in /*) ocloud_dir="$OLEF_CONFIG_DIR" ;; esac
+    if [ -z "$ocloud_dir" ] && [ "$os" = windows ] && [ -n "${APPDATA:-}" ]; then
+      ocloud_dir="$APPDATA/olef"
+    fi
+    if [ -z "$ocloud_dir" ]; then
+      case "${XDG_CONFIG_HOME:-}" in
+        /*) ocloud_dir="$XDG_CONFIG_HOME/olef" ;;
+        *) ocloud_dir="$HOME/.config/olef" ;;
+      esac
+    fi
+    session="$ocloud_dir/ocloud.json"
+    if [ -f "$session" ]; then
+      token="$(sd_json_str "$session" "token")"
+      expires="$(sd_json_uint "$session" "expires_at_ms")"
+      case "$expires" in
+        "" | *[!0-9]*) expires=0 ;;
+      esac
+      now_s="$(date +%s)"
+      case "$now_s" in
+        "" | *[!0-9]*) now_s=0 ;;
+      esac
+      if [ -n "$token" ] && { [ "$expires" = 0 ] || [ "$expires" -gt $((now_s * 1000)) ]; }; then
+        ocloud_signed_in=1
+      fi
+    fi
   fi
 fi
 
 # A missing adb is worth a notice to the user in an Android project, or for
 # someone who uses only olef. With ocloud installed and a folder that is not
-# an Android project (cloud agents, schedules, inbox), the agent hears about
+# an Android project (inbox, workspaces, Blueprints), the agent hears about
 # adb, but the user sees no notice.
 android_project=""
 project_dir="${CLAUDE_PROJECT_DIR:-$PWD}"
@@ -257,18 +376,36 @@ if [ -n "$have_ocloud" ] && [ -z "$android_project" ]; then
   adb_notice=""
 fi
 # A plugin whose MCP config names the remote Olef Cloud server works
-# without the CLI too, in a cloud-hosted workspace.
+# without the CLI too; the stdio olef-cloud MCP entry requires `olef-mcp`.
 remote_mcp=""
-if grep -qE 'mcp\.(olef|shadowdroid)\.dev' "${CLAUDE_PLUGIN_ROOT}/.mcp.json" 2>/dev/null; then
+if [ -f "${CLAUDE_PLUGIN_ROOT}/.mcp.json" ] && sd_has_remote_mcp "${CLAUDE_PLUGIN_ROOT}/.mcp.json"; then
   remote_mcp=1
 fi
+have_olef_mcp=""
+if command -v olef-mcp >/dev/null 2>&1; then
+  have_olef_mcp=1
+fi
+if [ -z "$have_olef_mcp" ] && [ "${OLEF_PLUGIN_TEST_ISOLATE:-}" != 1 ]; then
+  mcp_bins=(
+    /opt/homebrew/bin/olef-mcp
+    /usr/local/bin/olef-mcp
+    /home/linuxbrew/.linuxbrew/bin/olef-mcp
+    "$HOME/.local/bin/olef-mcp"
+    "${OCLOUD_INSTALL_DIR:-/nonexistent}/olef-mcp"
+    "${OCLOUD_INSTALL_DIR:-/nonexistent}/olef-mcp.exe"
+    "${LOCALAPPDATA:-/nonexistent}/Olef/ocloud/bin/olef-mcp.exe"
+    "${LOCALAPPDATA:-/nonexistent}/Olef/bin/olef-mcp.exe"
+    "$HOME/scoop/shims/olef-mcp.exe"
+  )
+  for mcp_bin in "${mcp_bins[@]}"; do
+    if [ -n "$mcp_bin" ] && [ -x "$mcp_bin" ]; then
+      have_olef_mcp=1
+      break
+    fi
+  done
+fi
 
-if [ "$toolchain" = missing ] && [ "$cloud" = linked ]; then
-  if [ -n "$context" ]; then
-    context+=" "
-  fi
-  context+="This project is linked to Olef Cloud: run commands on the cloud workspace with 'ocloud run -- olef ...' or attach its emulator with 'ocloud workspace attach', so adb, the Android SDK and a JDK are not needed on this machine. Don't install them unless the user asks. 'ocloud status' shows the session."
-elif [ "$toolchain" = missing ]; then
+if [ "$toolchain" = missing ]; then
   if [ -n "$context" ]; then
     context+=" "
   fi
@@ -289,30 +426,28 @@ elif [ "$toolchain" = missing ]; then
       notice="Olef: adb was not found. Install Android platform-tools with the distribution's package (for example: sudo apt install adb)"
     fi
   fi
-  # The install notices get the cloud option; the update notice stands alone.
-  if [ "$cloud" = signed_in ]; then
-    context+=" The user is signed in to Olef Cloud, but this folder isn't linked. Before installing anything, ask whether to set up Android locally or build and run in the cloud: 'ocloud link' in the project's root uploads it once the user approves."
-    if [ -z "$update" ] && [ -n "$notice" ]; then
-      notice+=" Or no setup: build and run in the cloud (invite-only alpha), ocloud link"
-    fi
-  elif [ "$cloud" != unsupported ]; then
-    context+=" Or no setup: Olef Cloud builds and runs the app on a cloud emulator, with nothing else to install (an invite-only alpha). Before installing anything, ask the user which they want: set up Android locally, or Olef Cloud ('ocloud login' signs them in through the browser, then 'ocloud link' in the project's root uploads it once they approve). Never sign the user up, sign in or upload code without their yes."
-    if [ -z "$update" ] && [ -n "$notice" ]; then
-      notice+=" Or no setup: build and run in the cloud (invite-only alpha), ocloud login"
-    fi
-  fi
 fi
-# For the ocloud skill (cloud agents, schedules, inbox, workspaces): installed
-# but signed out. Context only; the cloud device offer above already covers it
-# when it was made.
-if [ "$ocloud_state" = available ] && [ "$cloud" != available ]; then
+# For the ocloud skill (inbox, workspaces, Blueprints): installed but signed
+# out. Context only.
+if [ -n "$have_ocloud" ] && [ -z "$ocloud_signed_in" ]; then
   if [ -n "$context" ]; then
     context+=" "
   fi
-  context+="The ocloud CLI is installed, but the user is not signed in to Olef Cloud. Before running ocloud commands (cloud agents, schedules, inbox, workspaces), ask whether to run 'ocloud login'; never sign in without their yes."
+  context+="The ocloud CLI is installed, but the user is not signed in to Olef Cloud. Before running ocloud commands (inbox, workspaces, Blueprints), ask whether to run 'ocloud login'; never sign in without their yes."
+fi
+if [ -n "$have_ocloud" ] && [ -f "${CLAUDE_PLUGIN_ROOT}/.mcp.json" ] && sd_has_olef_cloud_mcp "${CLAUDE_PLUGIN_ROOT}/.mcp.json"; then
+  if [ -z "$have_olef_mcp" ]; then
+    if [ -n "$context" ]; then
+      context+=" "
+    fi
+    context+="The olef-cloud MCP server requires 'olef-mcp' on PATH, which was not found alongside 'ocloud'. Reinstall or upgrade the ocloud package so olef-mcp is installed alongside ocloud before using the olef-cloud MCP tools."
+  fi
 fi
 if [ "$cli" != ok ] && [ -n "$remote_mcp" ]; then
-  context+=" This plugin also has the Olef Cloud MCP tools (mcp.olef.dev), which work without the CLI: the project then lives in a cloud-hosted workspace (create_workspace, write_files, build_and_run, screenshot, open_viewer, export_project), and the first call asks the user to sign in. Offer that or installing the CLI, which keeps the project in this folder, and let the user choose."
+  if [ -n "$context" ]; then
+    context+=" "
+  fi
+  context+="This plugin also has the Olef Cloud MCP tools (mcp.olef.dev) for cloud workspaces, agents, artifacts, inbox approvals and Blueprints (list_workspaces, create_workspace, start_workspace, list_agents, start_agent_run, olef_inbox, olef_blueprint_plan, olef_blueprint_apply), which work without the local CLI, and the first call asks the user to sign in. Offer that or installing the olef CLI for local Android devices, and let the user choose."
 fi
 
 [ -n "$context" ] || exit 0
@@ -322,7 +457,7 @@ json_escape() {
   s="${s//\\/\\\\}"; s="${s//\"/\\\"}"; s="${s//$'\n'/\\n}"; s="${s//$'\r'/}"; s="${s//$'\t'/\\t}"
   printf '%s' "$s"
 }
-# A project in cloud mode needs nothing from the user: context only.
+# Context alone needs nothing from the user: no notice.
 if [ -z "$notice" ]; then
   printf '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"%s"}}\n' \
     "$(json_escape "$context")"

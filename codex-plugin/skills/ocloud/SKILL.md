@@ -1,280 +1,253 @@
 ---
 name: ocloud
 description: >-
-  Create, customize, schedule, and orchestrate Olef Cloud agents, workspaces,
-  conversational threads, prompt-driven event workflows, native agent skills,
-  local agent checkouts, and your Olef inbox using the `ocloud` CLI. Use
-  whenever the user asks to create a cloud agent, talk to a cloud agent, set up
-  a scheduled task or reminder via a cloud agent, subscribe an agent to events
-  or webhooks, check or watch their Olef inbox, install skills on an agent,
-  check out an agent locally (--edit or --live), or manage Olef Cloud
-  workspaces.
+  Use the Olef 4 `ocloud` CLI and `olef-mcp` (`olef-cloud` MCP server) for Olef
+  Cloud: sign in, check status, review and answer the approval inbox, manage
+  and reach workspaces (create, start/stop, link, run, pull, ssh, forward,
+  preview, desktop, network, hosts), orchestrate agents and conversations,
+  attach managed Android emulators, and scaffold, plan and apply declarative
+  Blueprints (`olef.toml`). Also scopes, flows, deferred gates, leases,
+  artifacts, secrets, billing holds and tokens. Use whenever the user asks about
+  Olef Cloud, their inbox or approvals, a cloud workspace, a cloud agent or
+  conversation, managed Android emulator, or a Blueprint.
 ---
 
-# Olef Cloud (`ocloud`)
+# Olef Cloud (`ocloud` & `olef-mcp`, Olef 4)
 
-Use the `ocloud` CLI to author and manage Olef Cloud agents, workspaces,
-threads, schedules, event subscriptions, and your Olef inbox. Every `ocloud`
-command returns structured JSON so you can inspect IDs, addresses, and
-`next_actions`.
+The `ocloud` package installs both the standalone `ocloud` CLI (no `olef`
+needed) and the `olef-mcp` stdio MCP server (`olef-cloud` in `.mcp.json`),
+which reads the saved `ocloud login` session (`ocloud.json`) or `OLEF_TOKEN`.
+`ocloud` prints JSON by default (`--format text` for people); global flags go
+before the command: `--url`, `--token` (`OLEF_TOKEN`), `--org` (`OLEF_ORG`),
+`-q`. `ocloud commands --json` lists every command and flag;
+`ocloud commands --guide primitives|blueprints|security|billing|agents|people`
+goes deeper. Use `olef` for local or attached Android devices (`ocloud link`,
+`run`, `workspace` operate on Linux cloud workspaces, while managed Android
+emulators use `ocloud emulator attach`).
 
-Before running cloud commands, make sure `ocloud` is installed and the user is
-signed in (`ocloud whoami`). If `ocloud` is not found, offer to install it and
-run the command only with the user's yes: `brew install olef-dev/tap/ocloud`
-(macOS/Linux with Homebrew), `scoop install ocloud` (Windows, after
-`scoop bucket add olef https://github.com/olef-dev/scoop-bucket`), or the
-installer from https://github.com/olef-dev/ocloud/releases/latest. If not
-signed in, ask the user before running `ocloud login`.
+## Managed Android emulator (private pilot)
 
-## Using `next_actions`
+Check `ocloud emulator attach --help` first. If missing, check
+`ocloud-pilot emulator attach --help` or the same binary under
+`~/.local/bin/`. On the laptop confirm the help includes `--laptop`.
+Use the verified binary for every `ocloud` command in that environment.
+Check `adb version` there as well.
+A personal pilot login and an enabled service are required on the laptop.
+If the cell reports `emulator_unavailable`, stop and report that
+limitation. Never substitute an operator tunnel or a local device.
 
-Every `ocloud` response includes deterministic `next_actions` hinting what is in
-principle possible next—both for your own next step/recovery and for ideas to
-offer the user. At turn boundaries or blockers (after creating an agent,
-workspace, schedule, or subscription, finishing a thread/job, or hitting an
-auth/quota/host issue), translate 2–3 relevant `next_actions` into brief
-plain-English options for the user. Skip mid-loop steps and anything already
-done, and never run commands that sign in, upload code, incur billing, or
-delete/reset resources without asking first.
+- On the laptop, verify the intended installation and owner with
+  `ocloud whoami`. Use `ocloud emulator ls` and `ocloud emulator get "$id"`
+  to select the requested ready device by immutable `emu_` ID.
+  Keep `ocloud emulator attach "$id" --laptop --json` running.
+  For an installation with a private CA, the attach command accepts
+  `--url "$origin" --ca-cert "$ca_file"` together. Use only an explicit
+  trusted HTTPS origin and its operator-supplied CA. Verify support
+  in help. This trust setting applies only to attach.
+- For workspace access, the same owner opens **Linked devices** on
+  a running personal cloud workspace with no preinstalled agents.
+  Choose **Link device**, check the workspace, device and expiry, and
+  have the owner approve only if every process there is trusted.
+  **Authorized** grants permission. Inside the workspace keep
+  `ocloud emulator attach "$id" --json` running without `--laptop`.
+  Keep owner credentials out of the guest. **Revoke** ends workspace
+  access independently of the laptop.
+- Each attachment has its own local serial. Wait for `connected=true`,
+  verify `device_id` and use that record's exact `serial` in the same
+  environment. Other processes there can control the device. ADB polling
+  counts as activity and can keep charges running.
 
----
+### Show a managed device
 
-## 1. Creating a Cloud Agent (Smart Defaults)
+Use a clean viewer session. If an earlier attachment exists, finish
+your own previous viewer and tunnel first or use a separate fresh
+session. Preserve other people's sessions. A loopback port can be
+reused after a run. Treat every new attachment as a new device.
 
-When the user asks to create a cloud agent without specifying every option,
-choose sensible defaults (while always honoring any explicit overrides):
+Keep the laptop tunnel running. Check `adb -s "$serial" get-state`
+and use only that serial, even if physical devices are present. For a
+screenshot, use `olef -d "$serial" ui screenshot screen.png`.
+Choose one viewer for a live screen.
 
-1. **Name**: Pick a concise, meaningful personal slug `me/<slug>` matching the
-   user's goal or current project folder (e.g., `me/assistant`, `me/inbox-bot`,
-   `me/android-helper`), or `<team>/<slug>` when creating a team agent.
-2. **Runtime**: Default to `--runtime codex` in Codex sessions (unless the user
-   explicitly asks for `--runtime claude-code`).
-3. **Workspace**:
-   - First run `ocloud status` in the current working directory.
-   - If `linked: true`, attach the new agent to that existing workspace:
-     ```bash
-     ocloud agent create me/<slug> --runtime codex --workspace <workspace_id>
-     ```
-   - Otherwise, Olef Cloud eagerly creates a dedicated hosted workspace for the
-     agent — **no GitHub repository is required**. Pick `--template` from the
-     current folder and user intent:
-     - `--template android` if the folder is an Android project (`gradlew`,
-       `AndroidManifest.xml`, Android Gradle plugin) or the user asks for
-       Android/mobile work.
-     - `--template web` if the folder is a web/Node project (`package.json`,
-       `vite.config.*`, `next.config.*`) or the user asks for web/frontend work.
-     - `--template general` otherwise (personal assistants, reminders,
-       automation, scripting, research).
-   - If the user wants the agent bound to a GitHub repo, pass
-     `--repo owner/name` (mutually exclusive with `--workspace`).
-   - By default the agent lives and runs in **Olef Cloud** (override placement
-     with `--where <host-pool>` if the user asks for a self-hosted machine).
+- In a session with Olef MCP, call `control` with `action: "attach"`
+  and `device` set to the exact laptop serial. Verify the returned
+  device matches before opening the loopback `viewer_url`. In Claude
+  Desktop use `preview_start`. In Codex use the in-app browser.
+  On exit or failure, call `control` with `action: "detach"` and the
+  same serial for the attachment you opened. Confirm release before
+  reusing the viewer. If release fails, report it and start the next
+  attachment in a fresh session.
+- For CLI-only viewing in a clean local session, run
+  `olef -d "$serial" connect` then `olef -d "$serial" pane`.
+  Open its verified loopback address directly in the local browser.
+  Stop that pane with Ctrl-C on exit or failure.
 
-Example (general cloud agent):
-```bash
-ocloud agent create me/cloud-assistant --runtime codex --template general
+Keep tokens, viewer URLs and connection output private. Never send
+them to a remote browser. After viewer cleanup end your own foreground
+`ocloud` attachment with Ctrl-C. Leave the ADB server running.
+Avoid `olef disconnect` during ordinary cleanup because it stops
+device services used by other clients. A lost link requires a fresh
+explicit attach. The cloud device keeps running until an explicit
+stop or a policy deadline. Never start a device implicitly.
+
+### Explicit owner start and stop
+
+Use these commands only if this binary supports them and the owner asks
+for the operation. Run them with the owner's laptop session. Keep quote
+files private. For a stopped device check that get lists `start` in
+`allowed_actions`. Review the exact quote with the owner before any paid
+start. The quote includes the compute reservation, storage target and
+relay rates. Each new action needs a unique idempotency key.
+
+```sh
+umask 077
+ocloud emulator quote-start "$id" --json > "$quote_file"
+ocloud emulator start "$id" --quote-file "$quote_file" --idempotency-key "$start_key" --json
+ocloud emulator get "$id" --json
+ocloud emulator stop "$id" --generation "$generation" --operation-id "$operation_id" --idempotency-key "$stop_key" --json
 ```
 
-After creating the agent, tell the user:
-- Its name/inbox address (e.g. `andrii/cloud-assistant`), runtime (`codex`),
-  and attached workspace (hosted `general` or their linked workspace).
-- That it is live in Olef Cloud and can be customized further:
-  - Chat directly: `ocloud thread new <address> "<prompt>" --wait`
-  - Add reusable skills: `ocloud agent skill put <address> <skill-name> --from <path>`
-  - Edit locally while cloud stays live: `ocloud agent checkout <address> --edit`
-  - Route live traffic to this machine for interactive debugging:
-    `ocloud agent checkout <address> --live`
+Use the exact generation and operation ID from the intended start receipt
+or its matching `run` in get. A receipt confirms acceptance only. Check
+get for ready or stopped. If a response is lost, check status first and
+retry only the same inputs and key. Never retarget a stop to a later run.
 
----
-
-## 2. Chatting with a Cloud Agent (Conversational Threads)
-
-Agents work like a remote Codex/Claude conversation — no `--repo-id` is needed
-for workspace agents:
-
-- **Start a new thread and wait for the reply**:
-  ```bash
-  ocloud thread new <address> "What's the capital of France?" --wait
-  ```
-  Returns `{ thread, message, reply, text }`. The reply is also delivered to the
-  user's personal inbox (`@<handle>`).
-- **Send a follow-up in the same thread** (resumes the agent's native CLI
-  session):
-  ```bash
-  ocloud thread send <thread_id> "And Germany?" --wait
-  ```
-- **Inspect or control threads**:
-  - `ocloud thread list [--agent <address>]`
-  - `ocloud thread show <thread_id>`
-  - `ocloud thread stop <thread_id>` / `ocloud thread close <thread_id>`
-
----
-
-## 3. Prompt-Driven Scheduled Tasks & Event Workflows
-
-Olef workflows are **prompt-driven** (there is no `--skill` flag):
-
-- **Simple or one-off tasks**: put the behavior directly in `--text` (schedules)
-  or `--prompt` (event subscriptions).
-- **Reusable or multi-step behaviors**: install a native skill in the agent's
-  portable home (`.codex/skills/<name>/SKILL.md` or
-  `.claude/skills/<name>/SKILL.md`) via `ocloud agent skill put` (or
-  `checkout --edit` → `redeploy --yes`), then reference it naturally in the
-  prompt (e.g. `"Use the daily-briefing skill and send the summary to my inbox."`).
-
-### One-shot & Recurring Schedules (`ocloud schedule`)
-
-- **"Hello World" in 1 minute**:
-  ```bash
-  ocloud schedule create \
-    --inbox <address> \
-    --at +1m \
-    --text "Send a 'Hello world' message to my inbox."
-  ```
-  - `--at` accepts relative offsets (`+10s`, `+1m`, `+2h`, `+1d`), RFC 3339
-    timestamps (`2026-11-09T17:00:00Z`), or local wall-clock times
-    (`2026-11-09T09:00`).
-  - Cloud schedules are dispatched on a ~1-minute scheduler tick, so `+1m`
-    typically triggers within 1–2 minutes.
-- **Recurring schedule**:
-  ```bash
-  ocloud schedule create \
-    --inbox <address> \
-    --rrule "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;BYHOUR=9;BYMINUTE=0" \
-    --tz "America/Los_Angeles" \
-    --text "Use the morning-standup skill and send me today's summary."
-  ```
-- Manage schedules: `ocloud schedule ls`, `show <id>`, `preview <id>`,
-  `occurrences <id>`, `pause <id>`, `resume <id>`, `rm <id>`.
-
-### Event Subscriptions (`ocloud events`)
-
-Subscribe an agent to a polled JSON/GraphQL endpoint or a pushed connection
-(GitHub, Jira, webhook), passing `--prompt` for the trusted instructions
-prepended above untrusted event data:
+## Sign in and check
 
 ```bash
-# Standing HTTP JSON subscription on an agent
-ocloud events subscribe \
-  --agent <address> \
-  --source "https://api.example.com/alerts" \
-  --each '.items[] | {id: .id, url: .url}' \
-  --prompt "Use the alert-triage skill and reply with a concise summary."
-
-# Pushed webhook/Jira connection subscription
-ocloud events subscribe \
-  --connection <conn_id> \
-  --inbox <address> \
-  --when '.severity == "high"' \
-  --prompt "Summarize this incident and reply with recommended next steps."
+ocloud whoami          # who the saved token belongs to; fails when signed out
+ocloud login           # browser sign-in at app.olef.dev (PKCE), saves the session
+ocloud status          # control plane and org summary
+ocloud doctor          # control plane, token, local host, edge checks
+ocloud logout          # revoke and forget the saved session (--local: forget only)
 ```
 
-> **Tip for external event subscriptions**: Instruct the agent to reply directly
-> in its thread — its final reply lands automatically in the owner's personal
-> inbox without triggering external-text cross-team approval prompts.
+Run `ocloud whoami` first. If it fails, ask the user before `ocloud login`;
+it opens a browser they must complete (`--no-open` prints the URL instead).
+Never ask for or type their password. `ocloud people invite <email>` prints a
+single-use invite code for someone else (ask first).
 
----
-
-## 4. Managing Native Skills & Local Checkouts
-
-### Quick Skill Management (no local checkout needed)
+## People and orgs
 
 ```bash
-ocloud agent skill ls <address>
-ocloud agent skill put <address> <skill-name> --from ./path/to/SKILL.md
-ocloud agent skill put <address> <skill-name> --from ./path/to/skill-dir
-ocloud agent skill rm <address> <skill-name>
+ocloud org ls | use <org>                        # your orgs; switch this CLI session
+ocloud people ls [--removed]                     # people in your org, with roles
+ocloud people invite <email> [--scope <team>] [--role member|admin] [--email-link]
+ocloud people move <email> --scope <team>        # owners/admins
+ocloud people role <email> admin|member [--scope <team>]
+ocloud people remove <email>                     # yourself: leave the org
+ocloud invites ls | revoke <invite_id>
 ```
 
-### Local Edit & Live Checkout
+Owners and admins sit at the org root, members in team scopes below it; only
+owners manage admins. A change to someone's role or team signs them out of
+that org. Ask the user before inviting, moving or removing anyone.
+`ocloud commands --guide people` has the details.
 
-- **Edit mode** (cloud agent stays live while you edit instructions/skills
-  locally):
-  ```bash
-  ocloud agent checkout <address> --edit
-  ocloud agent open <slug>
-  ocloud agent diff <slug>
-  ocloud agent redeploy <slug> --yes
-  ```
-- **Live mode** (routes live inbox/event traffic to your machine's Olef host
-  for interactive debugging; requires `ocloud host setup`):
-  ```bash
-  ocloud agent checkout <address> --live
-  ocloud agent open <slug>
-  # Push changes and return to cloud:
-  ocloud agent redeploy <slug> --yes
-  # Or immediately abort lease back to cloud:
-  ocloud agent checkout <address> --abort
-  ```
+## Inbox: approvals waiting on the user
 
----
+```bash
+ocloud inbox [--scope-id <scope>]          # pending Deferred gates
+ocloud deferred get <deferred_id>          # what one is asking
+ocloud deferred complete <deferred_id> --sha256 <hash> --value '{"approved":true}'
+ocloud deferred cancel <deferred_id> --reason "<why>"
+```
 
-## 5. Listening to the User Inbox
+Show the user what a gate approves and get their explicit answer before
+`complete` or `cancel`; never approve on your own. `--sha256` must match the
+gate's bound hash.
 
-Find your personal inbox handle with `ocloud whoami` (typically `@<handle>`):
+## Workspaces & file sync
 
-- **Read recent messages**: `ocloud inbox messages @<handle>`
-- **Stream live updates with inline previews (4 KiB bounded)**:
-  ```bash
-  ocloud inbox watch @<handle> --expand
-  ```
-  Pass `--once` to poll one page and exit (useful in scripts or chat checks).
-- **Answer an agent's question or approval**:
-  ```bash
-  ocloud msg answer <msg_id> --text "Yes, proceed"
-  ocloud msg answer <msg_id> --decision approve
-  ocloud msg answer <msg_id> --decision decline
-  ```
-- For persistent macOS menu-bar notifications and a dedicated Inbox + thread
-  chat UI, open the **Olef Host** (`olef-tray`) app.
+```bash
+ocloud workspace ls [--deleted]
+ocloud workspace get <ws>
+ocloud workspace create <name> [--size small|medium|large] [--image general|desktop] [--tier auto|microvm|kvm] [--wait]
+ocloud workspace start <ws> | stop <ws> [--cold] | delete <ws> | undelete <ws_id>
+ocloud workspace snapshot <ws> [name] | snapshots <ws> | snapshot-rm <ws> <snapshot> | restore <snapshot> --name <new>
+ocloud link <ws> [--yes] [--no-push]           # link folder to /home/olef/<folder>
+ocloud run [ws] [--no-push] [--force] -- <cmd>...  # push linked folder (unless --no-push) and run command
+ocloud pull <paths>...                          # pull paths from linked workspace copy
+ocloud unlink
+ocloud cp [-r] <src> <dst>                      # copy files (`<ws>:<path>` on one side)
+ocloud ssh <ws> [-- <cmd>...]                   # interactive shell or `-- cmd`
+ocloud ssh-config                               # write Host olef-<name> entries
+ocloud forward <ws> <port>[:<local>]            # forward 127.0.0.1:<local> to workspace port
+ocloud preview create <ws> <port> | ls <ws> | rm <ws> <preview>  # HTTPS preview link (12 h)
+ocloud desktop <ws> [--vnc [--port 5900] [--take]]  # console desktop URL or local VNC tunnel
+ocloud network get [--workspace <ws>|--scope ~] | presets | check <ws> <host> | log <ws> [--blocked]
+```
 
----
+MCP (`olef-cloud` via `olef-mcp`): `list_workspaces`, `create_workspace`,
+`start_workspace`, `stop_workspace`, `open_preview`, `open_desktop`,
+`get_network_policy`, `list_network_blocks`, `list_private_hosts`,
+`request_network_access`. Note that `olef-mcp` deliberately has no shell-exec
+tool; use `ocloud run` or `ocloud ssh` for workspace commands.
 
-## 6. Standalone Workspaces
+## Agents & workspace conversations
 
-- List accessible workspaces: `ocloud workspace ls`
-- Create a standalone hosted or host-backed workspace:
-  ```bash
-  ocloud workspace create <name> --template general   # or web | android
-  ocloud workspace create <name> --template general --on host:<pool>
-  ```
-- Link the current local folder to a workspace: `ocloud link`
+```bash
+ocloud agent ls | show <agent>
+ocloud agent create <name> --harness claude-code|codex|antigravity [--scope <scope>|me]
+ocloud agent run <agent> "<prompt>" [--repo <owner/repo>] [--branch <b>]
+ocloud agent runs [--agent <agent>] | show-run <run> | logs <run> [--follow] | report <run>
+ocloud agent say <run> "<msg>" | answer <run> "<answer>" | stop <run>
+ocloud conversation deployments --workspace <ws> | new --workspace <ws> --deployment <d>
+ocloud conversation send --workspace <ws> <id> "<msg>" --wait | show --workspace <ws> <id>
+```
 
----
+MCP (`olef-cloud`): `list_agents`, `list_agent_runs`, `get_agent_run`,
+`start_agent_run`, `stop_agent_run`, `answer_agent_question`,
+`list_workspace_conversations`, `get_workspace_conversation`,
+`send_workspace_conversation`. Ask the user before starting billable agent runs
+or granting triggers.
 
-## 7. Zero-LLM Cloud Jobs, Scoped Tokens & Policy Validators
+## Blueprints (`olef.toml`)
 
-Run deterministic checks, tests, or scripts in cloud workspaces at $0 LLM cost,
-and only wake an AI agent on failure (`--on-fail`) or metric regression:
+Repeatable cloud setup is declarative:
 
-- **Scoped automation tokens (`OLEF_TOKEN=sdtok_...`)**:
-  ```bash
-  ocloud token create --name github-ci --project <proj> \
-    --scope jobs:run:pr,builds:push --expires-days 90 \
-    [--allowed-ips 203.0.113.0/24]
-  ocloud token list [--project <proj>]
-  ocloud token rotate <token_id> --grace-hours 24
-  ocloud token revoke <token_id>
-  ocloud token oidc create --name gha-pr --issuer https://token.actions.githubusercontent.com \
-    --audience olef:<org> --claim repository_id=12345 --scope jobs:run:pr --project <proj>
-  ```
-- **Run & inspect zero-LLM Cloud Jobs**:
-  ```bash
-  ocloud job run --workspace <ws> -- ./gradlew test
-  ocloud job run --project <proj> --name pr --on-fail qa/team --wake-on regression
-  ocloud job run --workspace <ws> --hold-on-fail 15m -- ./scripts/smoke.sh
-  ocloud job debug <job_id> --extend 15m
-  ocloud job ls | show <id> | logs <id> -f | cancel <id> | artifacts <id>
-  ocloud job breaker ls | show <key> | trip <key> --ttl 30m | reset <key>
-  ```
-- **WASM policy validators & verified builds**:
-  ```bash
-  ocloud validator upload policy.wasm
-  ocloud validator ls
-  ocloud validator test <sha256> --input @sample.json --policy @policy.json
-  ocloud builds push --project <proj> --verified-by-job <job_id>
-  ```
-- **Graduate a prompt schedule to a zero-LLM job in place**:
-  ```bash
-  ocloud schedule graduate <schedule_id> --cmd "./scripts/health.sh" --parser json-checks --wake-on regression
-  ```
+```bash
+ocloud init ./my-team --name my-team     # olef.toml + schemas/ + prompts/
+ocloud plan ./my-team                    # verify, list actions, upfront µUSD cost; no side effects
+ocloud apply ./my-team --unsigned-local  # a Blueprint the user wrote locally
+ocloud apply ./my-team --manifest olef.manifest.json --approval approval.json  # a signed one
+ocloud destroy                           # tear down what olef.state.json tracks
+ocloud export ./my-team --out ./spec     # spec only (no state or data)
+```
+
+`<spec>` is a folder holding `olef.toml` or the file itself. State lives in
+`olef.state.json` (`--state`), the lock in `olef.lock.json`. Always show
+`plan` output and get the user's OK before `apply` or `destroy`: they spend
+money and change shared resources. Signed modules: `ocloud module ls`,
+`ocloud module verify <spec> --manifest <m> --approval <a>`;
+`ocloud rollout eval <spec>` replays a candidate revision before rollout.
+
+## Primitives
+
+| Primitive | Commands |
+|---|---|
+| Scope | `ocloud scope ls \| get \| create \| close \| grants \| grant \| revoke` |
+| SharedFlow | `ocloud flow ls \| create \| emit <flow> --payload <json> \| collect <flow> [--after-seq N] [--follow] \| launch-in \| collectors \| cancel-collector` |
+| Deferred | `ocloud deferred ls \| get \| create \| await \| await-all \| await-any \| complete \| cancel` |
+| Lease | `ocloud lease ls \| acquire \| renew \| release` |
+| Workspace | `ocloud workspace ls \| get \| create \| start \| stop \| delete \| undelete \| snapshot \| restore \| set \| tiers` |
+| Artifact | `ocloud artifact ls \| put --file <f> \| get` |
+| Secret | `ocloud secret ls \| set <name> --value-stdin \| get \| revoke` |
+| Model keys | `ocloud model-key ls \| set --provider <p> --value-stdin \| rm \| models` |
+| Billing | `ocloud billing holds \| hold <id> \| draws` |
+| Token | `ocloud token ls \| create \| revoke` |
+
+Tracing and ops: `ocloud trace <trace_id>`, `ocloud metrics`. Self-hosted
+workspace hosts: `ocloud host setup|serve|ls|status|set|drain|undrain|remove|uninstall`.
+MCP artifact & primitive tools: `olef_status`, `olef_metrics`, `olef_inbox`,
+`olef_flow_emit`, `olef_deferred_get`, `olef_deferred_complete`, `olef_hold_get`,
+`olef_blueprint_plan`, `olef_blueprint_apply`, `olef_blueprint_destroy`,
+`list_artifacts`, `list_artifact_outputs`, `get_artifact_info`, `preview_artifact`,
+`read_artifact_range`, `get_artifact_usage`.
+
+## Guardrails
+
+- Ask before anything that signs in, spends money, approves or cancels a gate,
+  closes a scope, creates or revokes tokens, or runs `apply` / `destroy`.
+- Secret values go in on stdin or from a file (`--value-stdin`,
+  `--value-file`), never as an argument and never inside `olef.toml`.

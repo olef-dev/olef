@@ -8,51 +8,30 @@ description: Run, test, debug and visually verify the user's Android app on an e
 Work through the `olef` CLI (Bash). Open the device viewer only
 when the user wants to see or use the device.
 
-## No Android SDK here: local or Olef Cloud
+## Olef 4 managed Android devices
 
-When `olef doctor --json` (or the session's Olef note) finds no
-Android SDK, adb or device and the project isn't linked to Olef Cloud,
-ask the user which they want before installing anything:
+Use the managed Android workflow in the `ocloud` skill. Use one viewer
+and the exact serial returned by the attachment. Start in a clean
+session if another viewer is attached. Detach your own viewer before
+closing the tunnel, including on failure. Never boot a local AVD or
+substitute a physical device if the requested cloud device is unavailable.
+The automatic device selection below applies only to local devices.
 
-- **Set up Android locally:** Android Studio, or the SDK and platform-tools.
-- **Olef Cloud:** nothing else to install. The project is uploaded to
-  their cloud workspace and builds and runs on a cloud emulator (an
-  invite-only alpha).
+## No Android SDK here
 
-For Cloud (`ocloud`), with the user's yes for each step:
+A managed cloud emulator connection needs platform-tools (`adb`) and the
+`olef` CLI on the attaching machine. When local tools are missing, offer
+to set them up and install nothing without the user's yes. Workspace
+commands (`ocloud link`, `ocloud run`, `ocloud workspace start` and
+`ocloud workspace stop`) control Linux cloud workspaces, not Android
+devices; managed cloud emulators use `ocloud emulator attach` (see the
+`ocloud` skill).
 
-1. `ocloud login --no-wait --json` returns a code and a page on
-   app.olef.dev: give both to the user to sign in and approve, then run
-   `ocloud login`, which returns once they have.
-2. `ocloud link` in the project's root (or an empty folder made for
-   a new project), never any other folder. The user approves the upload in
-   the terminal or on the page it links.
-3. Run commands on the cloud workspace with `ocloud run -- olef app apply`
-   (or `ocloud ssh`), or attach its emulator locally with
-   `ocloud workspace attach` (`127.0.0.1:<port>`) and drive it with
-   `olef -d <serial> ...`. On `cloud_session_starting`, don't stop it:
-   wait once with `ocloud start`, then run it again; after 15 idle minutes
-   it stops until the next command. On `cloud_session_stopped` someone stopped
-   it on purpose: say who, and run `ocloud start` only if the user wants
-   it back.
-4. `ocloud plan usage` shows hours and limits, and `ocloud stop` ends the
-   session when the user is done. On `cloud_quota_exceeded`, tell the user
-   which limit and when it resets, and don't retry.
-5. When the user wants their own adb, Android Studio or scrcpy on the cloud
-   emulator, `ocloud workspace attach` makes it a local adb device
-   (`127.0.0.1:<port>`), and `ocloud workspace detach` removes it.
-6. A named cloud emulator (`cloud:<name>`, apart from the workspace's)
-   needs no link: `ocloud emulator boot cloud:<name> --attach` gives a
-   `127.0.0.1:156xx` serial for `olef -d` (or `ocloud emulator run <name> -- ...`
-   for crash-safe cleanup). Ask before `ocloud emulator create` (billed)
-   or `delete`/`reset`. For Olef's hosted viewer instead of this one,
-   `ocloud emulator viewer cloud:<name>` returns a one-use url to open for
-   the user. Never read Olef's credentials to call its API yourself.
-
-With no `olef` CLI but the Olef Cloud MCP tools
-(`create_workspace`, `write_files`, `build_and_run`, `screenshot`,
-`open_viewer`), work through those instead: the project then lives in a
-hosted cloud workspace, and `export_project` returns it as a zip.
+With no `olef` CLI installed, you can still manage Olef Cloud workspaces,
+agents, artifacts, approval gates and Blueprints through the `olef-cloud`
+MCP tools (`list_workspaces`, `create_workspace`, `list_agents`,
+`start_agent_run`, `olef_inbox`, `olef_blueprint_plan`,
+`olef_blueprint_apply`) provided by `olef-mcp`.
 
 ## Working through the CLI (the default)
 
@@ -69,13 +48,15 @@ hosted cloud workspace, and `export_project` returns it as a zip.
      `on_screen` is false, navigate to the changed screen. `screen` lists
      the texts that appeared and went. When `state_kept` is false,
      `state_reset` names the composables whose remembered state was rebuilt
-     (editing a lambda inside a composable rebuilds that composable).
+     (adding, removing or moving a `remember` rebuilds that composable).
    - `action: "restart_activity"`: code that already ran (`onCreate`,
      ViewModel setup, a started flow) changed, so the activity was
      recreated. Saved state is kept.
-   - `action: "reinstall"`: the change can't be applied in place (new
-     lambdas, removed methods, resources, manifest; on API 30+ new classes
-     and methods do apply in place). `reasons` says why.
+   - `action: "reinstall"`: the change can't be applied in place (a new or
+     renamed resource, assets, manifest, a class hierarchy change, or any
+     added or removed member below API 30). `reasons` says why.
+   - `olef app preview <name>` shows a `@Preview` on the device (`--list`
+     lists them); an apply while it shows updates it in place.
    - `takes_effect: ["next_call"]`: the new code runs the next time it's
      called, so re-trigger it (tap the button again) before judging.
    - Read `app_alive`, `crash` and `compose_error` first: a crash or a
@@ -125,7 +106,7 @@ me", "let me try it", or `/device show`), wants to annotate the screen or
 record steps for a test, or when only their eyes can judge something. Not for
 your own checks: the CLI is cheaper.
 
-1. Call the `control` tool with `action: "attach"` (or `boot` an AVD first
+1. For a local device, call the `control` tool with `action: "attach"` (or `boot` an AVD first
    when nothing runs). It returns a `viewer_url`. In Claude Desktop, open it
    in the browser pane with `preview_start` and `url` set to that value; in a
    terminal session, give the user the URL to open in Chrome. The viewer
@@ -211,6 +192,4 @@ You don't need to run `olef connect` yourself.
   device; tell the user rather than retrying.
 - **Privacy.** Screenshots are sent to Anthropic, so don't sign in to real
   accounts on a device you use. Treat physical phones with extra care. Ask
-  before opening URLs that carry user data. In a project linked to
-  Olef Cloud, its files, builds and screen also go to Olef
-  Cloud.
+  before opening URLs that carry user data.

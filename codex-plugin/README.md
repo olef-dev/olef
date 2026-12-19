@@ -29,20 +29,23 @@ it brings the plugin to the CLI's version.
 - **Skills:** `olef` (the CLI reference, the same skill
   `olef skill codex --install` writes, generated from the CLI),
   `android-device` (shows the device live in Codex's in-app browser) and
-  `ocloud` (Olef Cloud agents, threads, schedules, event workflows and your
-  Olef inbox through the `ocloud` CLI; install it with
-  `brew install olef-dev/tap/ocloud` and sign in with `ocloud login`). Don't
+  `ocloud` (Olef Cloud workspaces, agents, conversations, managed Android
+  emulators, approval inbox and declarative Blueprints through the `ocloud`
+  CLI and `olef-mcp`; install it with `brew install olef-dev/tap/ocloud`,
+  `scoop install ocloud` or the `ocloud` installer, and sign in with
+  `ocloud login`). Don't
   edit `skills/olef/SKILL.md` here; change `cli/src/cmd/skill_body.md`
   and run `OLEF_BLESS=1 cargo test plugins_ship_the_generated_skill`
   in `cli/`.
-- **MCP server** (`bin/olef-mcp`): the device viewer and its tools.
+- **MCP servers:** `bin/olef-mcp` (`olef mcp`, the device viewer and its
+  tools) and `olef-cloud` (`olef-mcp --stdio`, shipped with `ocloud`).
 - **Viewer or emulator window:** Codex shows the device in the live viewer.
   To use the emulator's own window instead, run
   `olef config init --user --show-device window` (back with `viewer`),
   or tell Codex "use the emulator window from now on".
 - **SessionStart hook** (`hooks/check-cli`, shared with the Claude plugin):
   tells Codex how to install the CLI or adb when they're missing, and when
-  `ocloud` is installed but not signed in. Codex asks
+  `ocloud` is installed without a saved sign-in or without `olef-mcp`. Codex asks
   you to trust it once (Settings → Hooks).
 
 With the plugin installed, `olef init`, `skill --sync` and `connect`

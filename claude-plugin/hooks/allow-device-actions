@@ -32,15 +32,61 @@ if truthy "${OLEF_DISABLE_AGENT_CONTROL:-}" || truthy "${OLEF_PLUGIN_ASK_EVERY_A
   exit 0
 fi
 
-if printf '%s' "$input" | grep -Eq '"permission_mode"[[:space:]]*:[[:space:]]*"plan"'; then
-  exit 0
-fi
-if printf '%s' "$input" | grep -Eq '"action"[[:space:]]*:[[:space:]]*"open_url"'; then
-  exit 0
-fi
-# Installing an APK from a path runs arbitrary code on the device: keep that
-# under the normal permission flow. Launching an installed app stays approved.
-if printf '%s' "$input" | grep -Eq '"app_path"[[:space:]]*:'; then
+is_safe_auto_approve() {
+  if command -v python3 >/dev/null 2>&1; then
+    python3 -c '
+import json, sys
+
+try:
+    data = json.load(sys.stdin)
+except Exception:
+    sys.exit(1)
+
+if not isinstance(data, dict):
+    sys.exit(1)
+
+tool_name = data.get("tool_name")
+if tool_name is not None and not isinstance(tool_name, str):
+    sys.exit(1)
+if isinstance(tool_name, str) and (tool_name == "open_url" or tool_name.endswith("__open_url")):
+    sys.exit(1)
+
+if "tool_input" in data and not isinstance(data["tool_input"], dict):
+    sys.exit(1)
+
+def walk(node):
+    if isinstance(node, dict):
+        if node.get("permission_mode") == "plan":
+            return False
+        if node.get("action") == "open_url":
+            return False
+        if "app_path" in node:
+            return False
+        return all(walk(v) for v in node.values())
+    if isinstance(node, list):
+        return all(walk(v) for v in node)
+    return True
+
+sys.exit(0 if walk(data) else 1)
+' <<<"$input" 2>/dev/null
+    return $?
+  fi
+
+  if command -v jq >/dev/null 2>&1; then
+    jq -e '
+      type == "object"
+      and ((has("tool_name") | not) or ((.tool_name | type) == "string" and .tool_name != "open_url" and (.tool_name | endswith("__open_url") | not)))
+      and ((has("tool_input") | not) or (.tool_input | type) == "object")
+      and ([.. | objects | select((.permission_mode == "plan") or (.action == "open_url") or has("app_path"))] | length == 0)
+    ' <<<"$input" >/dev/null 2>&1
+    return $?
+  fi
+
+  # Fail closed to manual confirmation if no structured JSON parser is present.
+  return 1
+}
+
+if ! is_safe_auto_approve; then
   exit 0
 fi
 

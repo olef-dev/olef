@@ -11,6 +11,15 @@ front of the user. Use this plugin's MCP tools for that, not `olef
 pane` in a terminal: the tools share one viewer with the device's consent,
 reservation, annotations and recorded steps.
 
+## Olef 4 managed Android devices
+
+Use the managed Android workflow in the `ocloud` skill. Use one viewer
+and the exact serial returned by the attachment. Start in a clean
+session if another viewer is attached. Detach your own viewer before
+closing the tunnel, including on failure. Never boot a local AVD or
+substitute a physical device if the requested cloud device is unavailable.
+The automatic device selection below applies only to local devices.
+
 ## Showing the device
 
 1. Call `control` with `action: "attach"` (with `device` when more than one
@@ -44,22 +53,16 @@ reservation, annotations and recorded steps.
 5. When the user is done, call `control` `detach`. Emulators the `boot` tool
    started shut down 10 minutes after detach.
 
-## Olef Cloud
+## No CLI installed
 
-In a project linked to Olef Cloud (`ocloud status --json`),
-attach the workspace emulator with `ocloud workspace attach` (and
-`ocloud workspace detach` when done), or bridge the workspace MCP server
-with `ocloud mcp --workspace`. Ask before signing in (`ocloud login`) or
-uploading anything (`ocloud link`). With no CLI installed, the Olef Cloud
-MCP tools (`open_viewer`, etc.) return a live viewer link to open in the
-in-app browser. A named cloud emulator (`cloud:<name>`, apart from the
-workspace's) needs no link: `ocloud emulator boot cloud:<name> --attach`
-gives a `127.0.0.1:156xx` serial, and `control` `attach` with it serves
-the viewer. Ask before `ocloud emulator create` (billed) or
-`delete`/`reset`. When the user asks for Olef's hosted (cloud) viewer
-instead, `ocloud emulator viewer cloud:<name>` returns a one-use url to
-open in the in-app browser. Never read Olef's credentials to call its API
-yourself.
+With no `olef` CLI, the `olef-cloud` MCP tools (`olef-mcp`:
+`list_workspaces`, `create_workspace`, `start_agent_run`, `olef_inbox`,
+`olef_blueprint_plan`, `olef_blueprint_apply`, plus `open_preview` and
+`open_desktop` for workspace web/desktop links) still manage Olef Cloud
+resources. The managed Android emulator workflow requires an `ocloud`
+build with `emulator attach` alongside local `adb` and `olef`; workspace
+commands (`ocloud link`, `ocloud run`) target Linux cloud workspaces and
+do not attach to managed Android devices.
 
 ## Viewer or emulator window
 
@@ -92,5 +95,3 @@ then boot), and say the app's in-memory state is lost.
   tools get `device_reserved`. Tell the user rather than retrying.
 - **Privacy.** Screenshots are sent to OpenAI, so don't sign in to real
   accounts on a device you use. Ask before opening URLs that carry user data.
-  In a project linked to Olef Cloud, its files, builds and screen also
-  go to Olef Cloud.

@@ -1,8 +1,8 @@
 {
   "name": "olef",
   "displayName": "Olef",
-  "version": "3.18.3",
-  "description": "Run, test and debug Android apps from Claude Code: works through the Olef CLI, and opens a live, interactive emulator/device viewer in the Claude Desktop browser pane when you want to see the app, with Apply Changes builds, annotations you leave on the device, recorded steps for tests, and a status line with the device and what each build did. Also creates and orchestrates Olef Cloud agents, workspaces, scheduled tasks, event workflows, conversational threads and your Olef inbox through the ocloud CLI.",
+  "version": "3.19.1",
+  "description": "Run, test and debug Android apps from Claude Code: works through the Olef CLI, and opens a live, interactive emulator/device viewer in the Claude Desktop browser pane when you want to see the app, with Apply Changes builds, annotations you leave on the device, recorded steps for tests, and a status line with the device and what each build did. Also manages Olef Cloud workspaces, agents, conversations, managed Android emulators, SharedFlows, Deferred approvals and declarative Blueprints through ocloud and olef-mcp.",
   "author": {
     "name": "Olef",
     "email": "contact@olef.dev",

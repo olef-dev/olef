@@ -8,6 +8,16 @@
       "env": {
         "OLEF_VIEWER": "${user_config.viewer}"
       }
+    },
+    "olef-cloud": {
+      "command": "olef-mcp",
+      "args": [
+        "--stdio"
+      ],
+      "env": {
+        "OLEF_CONTROL_URL": "${OLEF_CONTROL_URL:-https://api.olef.dev}",
+        "OLEF_TOKEN": "${OLEF_TOKEN:-}"
+      }
     }
   }
 }
