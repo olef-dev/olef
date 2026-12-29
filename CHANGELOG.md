@@ -4,6 +4,14 @@ Release notes for Olef. Every release, with its binaries, is on the
 [Releases page](https://github.com/olef-dev/olef/releases).
 
 
+## v3.19.2
+
+The shell and PowerShell installers work again.
+
+- **Install without GitHub CLI**: the `curl | sh` and PowerShell commands check the download against checksums in the installer, instead of a release attestation that was missing.
+- **Clearer `olef update --apply`**: when it can't check a release's signature, it prints the installer command to run instead.
+- **Installing another version**: each installer installs its own release, so download the installer from the release you want.
+
 ## v3.19.1
 
 Security hardening, tighter network proxy safeguards, and smoother CLI workflows.

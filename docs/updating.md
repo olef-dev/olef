@@ -58,9 +58,10 @@ if ($LASTEXITCODE -ne 0) { throw "Installer verification failed" }
 & ./ocloud-installer.ps1
 ```
 
-Pass `--version vX.Y.Z` (shell) or `-Version vX.Y.Z` (PowerShell) to the
-installer to install a specific release, and `--uninstall` / `-Uninstall` to
-remove it.
+An installer installs the release it came with. For a specific `olef` release after
+v3.19.1, use `releases/download/vX.Y.Z/` in place of `releases/latest/download/`.
+For `ocloud`, pass `--version vX.Y.Z` (shell) or `-Version vX.Y.Z` (PowerShell).
+`--uninstall` / `-Uninstall` removes the CLI.
 
 `brew upgrade` on its own uses Homebrew's cached formula and can miss a release
 published minutes ago; `brew update` first refreshes the tap. The same goes
@@ -232,7 +233,7 @@ version.
 
 ## Pinning and offline use
 
-- **A specific version:** use the installer's `--version`, or your package
+- **A specific version:** use that release's installer (above), or your package
   manager's pinning (`brew pin olef`, `scoop hold olef`).
 - **Offline devices or CI caches:** copy `~/.olef/apks/<version>/` and
   `~/.olef/runtime-agent/<version>/` from a machine that has them, or

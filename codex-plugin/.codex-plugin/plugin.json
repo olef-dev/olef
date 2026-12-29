@@ -1,6 +1,6 @@
 {
   "name": "olef",
-  "version": "3.19.1",
+  "version": "3.19.2",
   "description": "Run, test and debug Android apps from Codex through the Olef CLI on your own emulators and devices or attached managed cloud emulators: deploy and apply changes, drive the UI, read crashes and logs, inspect network traffic. Also manages Olef Cloud workspaces, agents, conversations, SharedFlows, Deferred approvals and declarative Blueprints through ocloud and olef-mcp.",
   "author": {
     "name": "Andrii",
